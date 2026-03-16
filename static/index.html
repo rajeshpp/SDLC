@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Nova SDLC Architect — Agentic AI on AWS</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<link rel="stylesheet" href="/static/css/app.css"/>
+</head>
+<body>
+
+<!-- ─── Layout ──────────────────────────────────────────────── -->
+<div class="app-layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon"><i class="fas fa-atom"></i></div>
+      <div>
+        <div class="logo-title">Nova SDLC</div>
+        <div class="logo-sub">Agentic AI · AWS Bedrock</div>
+      </div>
+    </div>
+
+    <!-- Session selector -->
+    <div class="sidebar-section">
+      <label class="sidebar-label">Active Session</label>
+      <select id="session-select" class="form-select text-xs"></select>
+    </div>
+
+    <!-- Status -->
+    <div id="sidebar-status" class="sidebar-status hidden">
+      <div class="flex items-center gap-2">
+        <span id="status-dot" class="w-2 h-2 rounded-full bg-gray-400"></span>
+        <span id="status-label" class="text-xs text-gray-300 font-medium">Idle</span>
+      </div>
+      <div id="status-stage" class="text-xs text-gray-500 mt-0.5 ml-4">–</div>
+    </div>
+
+    <!-- Nav -->
+    <nav class="sidebar-nav">
+      <a href="#" class="nav-link active" data-view="dashboard"><i class="fas fa-gauge-high"></i>Dashboard</a>
+      <a href="#" class="nav-link" data-view="pipeline"><i class="fas fa-diagram-project"></i>Pipeline</a>
+      <a href="#" class="nav-link" data-view="chat"><i class="fas fa-comments"></i>Chat &amp; Steering</a>
+      <a href="#" class="nav-link" data-view="artifacts">
+        <i class="fas fa-boxes-stacked"></i>Artifacts
+        <span id="artifact-count" class="ml-auto badge badge-blue text-xs"></span>
+      </a>
+      <a href="#" class="nav-link" data-view="audit">
+        <i class="fas fa-clipboard-list"></i>Audit Trail
+        <span id="audit-count" class="ml-auto badge badge-gray text-xs"></span>
+      </a>
+      <a href="#" class="nav-link" data-view="reports"><i class="fas fa-chart-line"></i>V&amp;V Reports</a>
+      <a href="#" class="nav-link" data-view="settings"><i class="fas fa-gear"></i>Settings</a>
+    </nav>
+
+    <!-- Pipeline log -->
+    <div class="sidebar-log-section">
+      <div class="flex items-center justify-between mb-1">
+        <span class="sidebar-label">Live Log</span>
+        <button onclick="clearPipelineLog()" class="text-xs text-gray-600 hover:text-gray-400">clear</button>
+      </div>
+      <div id="pipeline-log" class="pipeline-log-pane"></div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button onclick="showNewProjectModal()" class="btn-primary w-full justify-center text-sm"
+        style="background:var(--grad-purple);box-shadow:0 3px 14px rgba(181,144,255,.40)">
+        <i class="fas fa-plus mr-2"></i>New Project
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main-content">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="flex items-center gap-3">
+        <span id="page-title" class="text-lg font-semibold" style="color:var(--tx-1)">Dashboard</span>
+        <span id="mode-badge" class="badge badge-purple hidden"><i class="fas fa-robot mr-1"></i>Autonomous</span>
+        <span id="voice-badge" class="badge badge-yellow hidden"><i class="fas fa-microphone mr-1"></i>Voice</span>
+        <!-- Bedrock status badge -->
+        <span id="bedrock-status-badge" class="badge badge-gray" title="Checking Bedrock status…">
+          <i class="fas fa-spinner animate-spin mr-1" id="bedrock-badge-icon"></i>
+          <span id="bedrock-badge-text">Checking…</span>
+        </span>
+      </div>
+      <div class="flex items-center gap-3">
+        <!-- Download banner (shows when code generated) -->
+        <div id="download-banner" class="hidden flex items-center gap-2 px-3 py-1.5 rounded-lg bg-green-500/10 border border-green-500/30">
+          <i class="fas fa-file-zipper text-green-400"></i>
+          <span class="text-green-300 text-sm">Code ready!</span>
+          <button onclick="downloadZip()" class="btn-primary text-xs py-1 px-3">
+            <i class="fas fa-download mr-1"></i>Download ZIP
+          </button>
+        </div>
+        <!-- WebSocket -->
+        <div class="flex items-center gap-1.5 bg-gray-800 rounded-full px-2.5 py-1">
+          <span id="ws-dot" class="w-1.5 h-1.5 rounded-full bg-gray-500"></span>
+          <span id="ws-label" class="text-xs text-gray-400">Offline</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Toast container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- ──────────────── VIEWS ──────────────── -->
+
+    <!-- Dashboard -->
+    <div id="view-dashboard" class="view-panel">
+      <!-- Hero (no session) -->
+      <div id="dashboard-hero" class="hero-card">
+        <div class="hero-icon" style="position:relative">
+          <i class="fas fa-brain text-5xl" style="color:var(--blue)"></i>
+          <span style="position:absolute;bottom:-4px;right:-4px;width:18px;height:18px;border-radius:50%;
+                       background:var(--green);border:2px solid var(--bg-2);display:flex;align-items:center;
+                       justify-content:center;font-size:.5rem;color:#fff;font-weight:700">AI</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Nova SDLC Architect</h2>
+        <p style="font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--purple);font-weight:600;margin-top:-4px">
+          Agentic AI · Amazon Nova · AWS Bedrock
+        </p>
+        <p class="text-gray-400 max-w-lg text-center" style="font-size:.88rem">
+          8 specialized AI agents collaborate to transform your requirements into production-ready code.
+          Real-time token streaming · Voice input · Multimodal image analysis · 100% test coverage.
+        </p>
+        <div class="flex flex-wrap gap-2 justify-center my-2">
+          <span class="badge badge-blue"><i class="fas fa-robot mr-1"></i>8 Nova Agents</span>
+          <span class="badge badge-purple"><i class="fas fa-microphone mr-1"></i>Voice Input</span>
+          <span class="badge badge-green"><i class="fas fa-image mr-1"></i>Multimodal Vision</span>
+          <span class="badge badge-yellow"><i class="fas fa-bolt mr-1"></i>Live Streaming</span>
+          <span class="badge badge-orange" style="background:var(--orange)15;color:var(--orange);border-color:var(--orange)30">
+            <i class="fas fa-vial-circle-check mr-1"></i>100% Test Coverage</span>
+          <span class="badge badge-gray"><i class="fas fa-file-zipper mr-1"></i>ZIP Download</span>
+        </div>
+        <button onclick="showNewProjectModal()" class="btn-primary text-base px-8 py-3">
+          <i class="fas fa-rocket mr-2"></i>Start New SDLC Pipeline
+        </button>
+        <p style="font-size:.68rem;color:var(--tx-4);margin-top:4px">
+          #AmazonNova · Amazon Bedrock Nova Hackathon 2025
+        </p>
+      </div>
+
+      <!-- Active session dashboard -->
+      <div id="dashboard-active" class="hidden" style="padding:20px;display:flex;flex-direction:column;gap:16px">
+        <!-- Header row -->
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <h2 style="font-size:1rem;font-weight:700;color:var(--tx-1)">Pipeline Overview</h2>
+            <p style="font-size:.72rem;color:var(--tx-4);margin-top:2px">Real-time SDLC automation dashboard</p>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button onclick="navigateTo('pipeline')" class="btn-secondary" style="font-size:.78rem">
+              <i class="fas fa-diagram-project mr-1.5"></i>View Pipeline</button>
+            <button onclick="downloadZip()" class="btn-success" style="font-size:.78rem" id="dash-dl-btn">
+              <i class="fas fa-file-zipper mr-1.5"></i>Download ZIP</button>
+          </div>
+        </div>
+
+        <!-- KPI row -->
+        <div id="dash-kpi-grid" class="dash-kpi-grid"></div>
+
+        <!-- Main grid -->
+        <div class="dash-main-grid">
+          <div class="card">
+            <div class="card-header">
+              <i class="fas fa-diagram-project" style="color:var(--blue)"></i>Stage Progress
+              <button onclick="navigateTo('pipeline')" class="btn-secondary ml-auto" style="font-size:.68rem;padding:3px 8px">
+                Open Pipeline →</button>
+            </div>
+            <div id="dash-pipeline-stages" style="padding:14px;display:flex;flex-direction:column;gap:7px"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <i class="fas fa-clock" style="color:var(--yellow)"></i>Recent Activity
+              <button onclick="refreshRecentActivity()" class="btn-icon-sm ml-auto" style="width:22px;height:22px;font-size:.6rem">
+                <i class="fas fa-rotate"></i></button>
+            </div>
+            <div id="dash-activity" style="padding:12px;max-height:280px;overflow-y:auto"></div>
+          </div>
+        </div>
+
+        <!-- Stats row -->
+        <div class="dash-bottom-grid">
+          <div class="card">
+            <div class="card-header"><i class="fas fa-coins" style="color:var(--yellow)"></i>Token Usage per Stage</div>
+            <div id="dash-token-usage" style="padding:14px;display:flex;flex-direction:column;gap:6px"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><i class="fas fa-stopwatch" style="color:var(--cyan)"></i>Stage Execution Timings</div>
+            <div id="dash-stage-timings" style="padding:14px;display:flex;flex-direction:column;gap:6px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pipeline -->
+    <div id="view-pipeline" class="view-panel hidden">
+      <div id="pipeline-no-session" class="empty-state">
+        <i class="fas fa-diagram-project text-4xl text-gray-700 mb-4"></i>
+        <p class="text-gray-500">Start a new project to see the pipeline</p>
+        <button onclick="showNewProjectModal()" class="btn-primary mt-4">
+          <i class="fas fa-plus mr-2"></i>New Project
+        </button>
+      </div>
+      <div id="pipeline-content" class="hidden">
+        <!-- Requirements bar -->
+        <div class="px-6 py-3 bg-gray-800/40 border-b border-gray-800 flex items-center gap-3">
+          <i class="fas fa-file-lines text-blue-400 shrink-0"></i>
+          <span id="pipeline-req-preview" class="text-xs text-gray-400 flex-1 truncate"></span>
+          <div class="flex gap-2 shrink-0">
+            <button id="btn-next-stage" onclick="executeNextStage()" class="btn-primary text-sm hidden">
+              <i class="fas fa-play mr-2"></i>Execute Next Stage
+            </button>
+            <button id="btn-abort" onclick="abortPipeline()" class="btn-danger text-sm hidden">
+              <i class="fas fa-stop mr-2"></i>Abort
+            </button>
+            <button id="btn-download" onclick="downloadZip()" class="btn-success text-sm hidden">
+              <i class="fas fa-file-zipper mr-2"></i>Download ZIP
+            </button>
+          </div>
+        </div>
+
+        <!-- Stage flow -->
+        <div class="pipeline-stage-flow-wrapper">
+          <div id="pipeline-stage-flow" class="pipeline-stage-flow"></div>
+        </div>
+
+        <!-- Agent Handoff Banner (shown when stage transitions) -->
+        <div id="agent-handoff-banner" class="hidden" style="
+          margin:0 16px 10px;padding:10px 16px;border-radius:10px;
+          background:linear-gradient(135deg,var(--purple)15,var(--blue)10);
+          border:1px solid var(--purple)30;display:flex;align-items:center;gap:10px;
+          animation:slideIn .3s ease;font-size:.78rem;color:var(--tx-2)">
+          <i class="fas fa-arrow-right-arrow-left" style="color:var(--purple);font-size:1rem"></i>
+          <span id="agent-handoff-text"></span>
+        </div>
+
+        <!-- Stage detail -->
+        <div class="pipeline-detail-pane">
+          <div class="pipeline-detail-header">
+            <div class="flex items-center gap-2">
+              <span id="stage-detail-title" class="text-sm font-semibold text-white">Select a stage</span>
+              <div id="stage-vnv-badge"></div>
+            </div>
+          </div>
+          <div id="stage-detail-content" class="overflow-y-auto max-h-[520px]">
+            <div class="text-center py-16 text-gray-600">
+              <i class="fas fa-hand-pointer text-3xl mb-3"></i>
+              <p>Click a stage above to view its artifact</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat & Steering -->
+    <div id="view-chat" class="view-panel hidden">
+      <div id="chat-no-session" class="empty-state">
+        <i class="fas fa-comments text-4xl text-gray-700 mb-4"></i>
+        <p class="text-gray-500">Start a project to access Chat &amp; Steering</p>
+      </div>
+      <div id="chat-content" class="hidden chat-layout">
+        <!-- Chat header -->
+        <div class="chat-header">
+          <div class="flex items-center gap-3">
+            <span id="chat-session-info" class="text-xs text-gray-400"></span>
+            <button id="steer-btn" onclick="toggleSteering()" class="btn-secondary text-xs"
+                    title="Enable steering mode to direct pipeline behavior">
+              <i class="fas fa-steering-wheel mr-1"></i>Steering Mode
+            </button>
+            <button id="voice-toggle" onclick="toggleVoice()" class="btn-secondary text-xs">
+              <i class="fas fa-microphone mr-1"></i>Voice
+            </button>
+          </div>
+          <div id="voice-indicator" class="hidden flex items-center gap-2 text-yellow-400 text-xs">
+            <span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse"></span>Listening…
+          </div>
+        </div>
+        <div id="steering-banner" class="hidden bg-blue-500/10 border-b border-blue-500/20 px-4 py-2 flex items-center gap-3">
+          <i class="fas fa-steering-wheel text-blue-400"></i>
+          <span class="text-blue-300 text-sm">Steering Mode Active</span>
+          <span class="text-gray-400 text-xs">Select stage &amp; type your directive. Changes propagate to downstream stages.</span>
+          <select id="steer-stage-select" class="form-select text-xs ml-auto w-48"></select>
+        </div>
+        <div id="chat-messages" class="chat-messages"></div>
+        <div class="chat-input-bar">
+          <textarea id="chat-input" class="chat-textarea" rows="2"
+                    placeholder="Message or steering directive… (Enter to send, Shift+Enter for newline)"
+                    onkeydown="chatKeydown(event)"></textarea>
+          <button onclick="sendMsg()" class="btn-primary h-10">
+            <i class="fas fa-paper-plane"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Artifacts -->
+    <div id="view-artifacts" class="view-panel hidden">
+      <div id="artifacts-no-session" class="empty-state">
+        <i class="fas fa-boxes-stacked text-4xl text-gray-700 mb-4"></i>
+        <p class="text-gray-500">No session active</p>
+      </div>
+      <div id="artifacts-content" class="hidden artifacts-layout">
+        <aside class="artifact-sidebar">
+          <div class="artifact-sidebar-header">
+            <i class="fas fa-boxes-stacked text-blue-400"></i>
+            <span class="text-sm font-medium">Stage Artifacts</span>
+          </div>
+          <div id="artifact-tree" class="artifact-tree"></div>
+          <div class="p-3 border-t border-gray-800">
+            <button onclick="downloadZip()" class="btn-success w-full justify-center text-xs">
+              <i class="fas fa-file-zipper mr-1.5"></i>Download All as ZIP
+            </button>
+          </div>
+        </aside>
+        <div class="artifact-main">
+          <div id="artifact-viewer-header" class="artifact-viewer-header flex items-center gap-2 p-4 border-b border-gray-800">
+            <span class="text-sm text-gray-400">Select an artifact from the sidebar</span>
+          </div>
+          <div id="artifact-viewer" class="overflow-y-auto max-h-[calc(100vh-200px)]">
+            <div class="text-center py-20 text-gray-600">
+              <i class="fas fa-mouse-pointer text-3xl mb-3"></i>
+              <p>Select a stage artifact to view its contents</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Audit Trail -->
+    <div id="view-audit" class="view-panel hidden">
+      <div id="audit-no-session" class="empty-state">
+        <i class="fas fa-clipboard-list text-4xl text-gray-700 mb-4"></i>
+        <p class="text-gray-500">No session active</p>
+      </div>
+      <div id="audit-content" class="hidden">
+        <div class="px-6 py-3 border-b border-gray-800 flex items-center gap-3">
+          <select id="audit-filter-type" onchange="refreshAudit()" class="form-select text-xs w-44">
+            <option value="">All Types</option>
+            <option value="agent_invocation">Agent Invocations</option>
+            <option value="user_steering">User Steering</option>
+            <option value="enhancement">Enhancements</option>
+            <option value="validation">Validation</option>
+            <option value="stage_transition">Stage Transitions</option>
+          </select>
+          <select id="audit-filter-stage" onchange="refreshAudit()" class="form-select text-xs w-44">
+            <option value="">All Stages</option>
+            <option>Requirements</option><option>System Design</option>
+            <option>Database Design</option><option>API Specification</option>
+            <option>Implementation</option><option>UI Preview</option>
+            <option>Code Review</option><option>Testing</option>
+          </select>
+          <span id="audit-total" class="ml-auto text-xs text-gray-500"></span>
+          <button onclick="refreshAudit()" class="btn-secondary text-xs">
+            <i class="fas fa-rotate mr-1"></i>Refresh
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full">
+            <thead>
+              <tr class="border-b border-gray-800">
+                <th class="table-th w-32">Time</th>
+                <th class="table-th w-36">Type</th>
+                <th class="table-th w-36">Stage</th>
+                <th class="table-th">Summary</th>
+                <th class="table-th w-24 text-right">Tokens</th>
+              </tr>
+            </thead>
+            <tbody id="audit-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- V&V Reports -->
+    <div id="view-reports" class="view-panel hidden">
+      <div id="reports-no-session" class="empty-state">
+        <i class="fas fa-chart-line text-4xl text-gray-700 mb-4"></i>
+        <p class="text-gray-500">No session active</p>
+      </div>
+      <div id="reports-content" class="hidden p-6 space-y-6">
+        <div class="grid grid-cols-4 gap-4">
+          <!-- Score gauge -->
+          <div class="col-span-1 card flex flex-col items-center justify-center p-6">
+            <div class="relative w-32 h-32">
+              <svg class="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="42" fill="none" stroke="#1f2937" stroke-width="10"/>
+                <circle id="score-circle" cx="60" cy="60" r="42" fill="none" stroke="#10b981"
+                        stroke-width="10" stroke-linecap="round"
+                        stroke-dasharray="264" stroke-dashoffset="264" style="transition:1s ease"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <div id="score-value" class="text-2xl font-bold text-white">–</div>
+                <div class="text-xs text-gray-400">V&amp;V Score</div>
+              </div>
+            </div>
+          </div>
+          <div class="stat-card"><div class="stat-label">Stages Passed</div><div id="report-passed" class="stat-value text-green-400">–</div></div>
+          <div class="stat-card"><div class="stat-label">Stages Failed</div><div id="report-failed" class="stat-value text-red-400">–</div></div>
+          <div class="stat-card"><div class="stat-label">Pending</div><div id="report-pending" class="stat-value">–</div></div>
+        </div>
+        <div class="grid grid-cols-2 gap-6">
+          <div class="card">
+            <div class="card-header"><i class="fas fa-shield-check text-green-400"></i>Stage Validation</div>
+            <div id="stage-reports-list" class="p-4 space-y-3"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><i class="fas fa-lightbulb text-yellow-400"></i>Recommendations</div>
+            <div id="recommendations-list" class="p-4 space-y-2"></div>
+          </div>
+        </div>
+        <button onclick="refreshReports()" class="btn-secondary">
+          <i class="fas fa-rotate mr-2"></i>Refresh Report
+        </button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="view-settings" class="view-panel hidden p-6 max-w-2xl">
+      <div class="space-y-5">
+        <div class="card p-5 space-y-4">
+          <h3 class="text-sm font-semibold text-white">Pipeline Options</h3>
+          <label class="toggle-row">
+            <span class="toggle-label">Autonomous Mode</span>
+            <input id="set-autonomous" type="checkbox" class="toggle-input"/>
+            <span class="text-xs text-gray-500 ml-2">Run all stages without manual confirmation</span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">Voice Mode</span>
+            <input id="set-voice" type="checkbox" class="toggle-input"/>
+            <span class="text-xs text-gray-500 ml-2">Enable Nova Speech Handler</span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">Security Scan</span>
+            <input id="set-security" type="checkbox" class="toggle-input" checked/>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">Parallel Execution</span>
+            <input id="set-parallel" type="checkbox" class="toggle-input"/>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">Audit Redaction</span>
+            <input id="set-redaction" type="checkbox" class="toggle-input" checked/>
+          </label>
+        </div>
+        <!-- Bedrock Connection Status -->
+        <div id="bedrock-settings-card" class="card p-5">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+            <div>
+              <h3 style="font-size:.88rem;font-weight:700;color:var(--tx-1)">
+                <i class="fas fa-brain mr-2" style="color:var(--blue)"></i>Amazon Bedrock Status
+              </h3>
+              <p style="font-size:.72rem;color:var(--tx-4);margin-top:2px">
+                Real LLM generation via Amazon Nova Pro / Lite models
+              </p>
+            </div>
+            <button onclick="reconnectBedrock()" class="btn-secondary" style="font-size:.75rem">
+              <i class="fas fa-rotate mr-1.5"></i>Reconnect
+            </button>
+          </div>
+          <div id="bedrock-detail-status" style="padding:12px;border-radius:8px;background:var(--bg-4);border:1px solid var(--border)">
+            <div style="display:flex;align-items:center;gap:10px">
+              <div id="bedrock-status-dot" style="width:10px;height:10px;border-radius:50%;background:var(--tx-4);flex-shrink:0"></div>
+              <div>
+                <div id="bedrock-status-line" style="font-size:.8rem;font-weight:600;color:var(--tx-1)">Checking…</div>
+                <div id="bedrock-status-sub" style="font-size:.72rem;color:var(--tx-4);margin-top:2px"></div>
+              </div>
+            </div>
+          </div>
+          <!-- Bedrock Agent Panel -->
+          <div id="bedrock-agent-panel" class="hidden" style="margin-top:12px;padding:14px;border-radius:10px;
+            background:linear-gradient(135deg,rgba(181,144,255,.10),rgba(91,157,255,.06));
+            border:1px solid rgba(181,144,255,.30)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <i class="fas fa-robot" style="color:var(--purple);font-size:1rem"></i>
+              <span style="font-size:.82rem;font-weight:700;color:var(--tx-1)">Bedrock Agent Active</span>
+              <span class="badge badge-purple" style="margin-left:auto">Live</span>
+            </div>
+            <div id="bedrock-agent-info" style="font-size:.72rem;color:var(--tx-3);line-height:1.9;font-family:'JetBrains Mono',monospace"></div>
+            <a id="bedrock-agent-console-link" href="#" target="_blank" rel="noopener"
+              style="display:inline-flex;align-items:center;gap:5px;margin-top:10px;
+                     font-size:.72rem;color:var(--blue);font-weight:600">
+              <i class="fas fa-arrow-up-right-from-square"></i>View in AWS Console →
+            </a>
+          </div>
+          <div style="margin-top:12px;font-size:.72rem;color:var(--tx-4)">
+            <div style="font-weight:600;color:var(--tx-3);margin-bottom:6px">Setup Instructions (if not connected):</div>
+            <div style="background:var(--bg-0);border-radius:6px;padding:10px;font-family:JetBrains Mono,monospace;font-size:.68rem;line-height:1.7;border:1px solid var(--border)">
+              # 1. Install AWS CLI + configure credentials<br>
+              aws configure<br><br>
+              # 2. Enable Nova models in AWS Console:<br>
+              # Bedrock → Model access → Amazon Nova Pro, Nova Lite<br><br>
+              # 3. Create the Bedrock Agent (already done — agent is live!):<br>
+              python create_bedrock_agent.py --region us-east-1<br><br>
+              # 4. Restart the application<br>
+              python ui_app.py
+            </div>
+          </div>
+        </div>
+
+        <div class="card p-5 space-y-4">
+          <h3 class="text-sm font-semibold" style="color:var(--tx-1)">AWS Configuration</h3>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="form-label">AWS Region</label>
+              <select id="set-region" class="form-select">
+                <option value="us-east-1">us-east-1 (N. Virginia)</option>
+                <option value="us-west-2">us-west-2 (Oregon)</option>
+                <option value="eu-west-1">eu-west-1 (Ireland)</option>
+                <option value="ap-northeast-1">ap-northeast-1 (Tokyo)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Nova Model</label>
+              <select id="set-model" class="form-select">
+                <option value="amazon.nova-pro-v1:0">Nova Pro – High Capability</option>
+                <option value="amazon.nova-lite-v1:0">Nova Lite – Balanced</option>
+                <option value="amazon.nova-micro-v1:0">Nova Micro – Ultra-fast</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Max Retries</label>
+              <input id="set-retries" type="number" min="0" max="5" value="1" class="form-input"/>
+            </div>
+            <div>
+              <label class="form-label">Coverage Threshold: <span id="coverage-val">80%</span></label>
+              <input id="set-coverage" type="range" min="50" max="100" value="80" class="w-full"
+                     oninput="document.getElementById('coverage-val').textContent=this.value+'%'"/>
+            </div>
+          </div>
+        </div>
+        <div class="card p-5">
+          <h3 class="text-sm font-semibold text-white mb-3">Pipeline Stages</h3>
+          <div class="space-y-2">
+            <div class="text-xs text-gray-400 mb-2">Active Stages</div>
+            <div class="flex flex-wrap gap-2">
+              <span class="badge badge-blue">Requirements</span>
+              <span class="badge badge-purple">System Design</span>
+              <span class="badge badge-blue">Database Design</span>
+              <span class="badge badge-yellow">API Specification</span>
+              <span class="badge badge-green">Implementation</span>
+              <span class="badge badge-yellow">Code Review</span>
+              <span class="badge badge-green">Testing</span>
+            </div>
+            <div class="text-xs text-gray-400 mt-3 mb-2">Disabled Stages</div>
+            <div class="flex flex-wrap gap-2">
+              <span class="badge badge-gray opacity-50"><i class="fas fa-ban mr-1"></i>Deployment (disabled)</span>
+            </div>
+          </div>
+        </div>
+        <button onclick="saveSettings()" class="btn-primary">
+          <i class="fas fa-save mr-2"></i>Save Settings
+        </button>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══════════ MODALS ══════════ -->
+
+<!-- New Project Modal -->
+<div id="new-project-modal" class="modal-backdrop hidden">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
+          <i class="fas fa-rocket text-blue-400"></i>
+        </div>
+        <div>
+          <h2 class="modal-title">New SDLC Pipeline</h2>
+          <p class="text-xs text-gray-500">Describe what you want to build</p>
+        </div>
+      </div>
+      <button onclick="closeNewProjectModal()" class="modal-close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <!-- Requirements -->
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <label class="form-label" style="margin-bottom:0">Requirements <span class="text-gray-500">(be as detailed as possible)</span></label>
+          <div style="display:flex;gap:6px;align-items:center">
+            <!-- Voice input -->
+            <button id="voice-btn" type="button" onclick="startVoiceInput()"
+              style="display:flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:.72rem;font-weight:600;
+                     background:var(--bg-3);border:1px solid var(--border);color:var(--tx-2);cursor:pointer;transition:.2s">
+              <i class="fas fa-microphone mr-1"></i>Voice
+            </button>
+            <!-- Multimodal image upload -->
+            <input type="file" id="image-upload-input" accept="image/*" style="display:none"
+                   onchange="handleImageUpload(this)"/>
+            <button id="image-upload-btn" type="button" onclick="triggerImageUpload()"
+              style="display:flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:.72rem;font-weight:600;
+                     background:linear-gradient(135deg,var(--purple)18,var(--bg-3));border:1px solid var(--purple)40;
+                     color:var(--purple);cursor:pointer;transition:.2s"
+              title="Upload a whiteboard photo, diagram, or screenshot — Nova Pro will extract requirements">
+              <i class="fas fa-image mr-1"></i>Upload Image
+            </button>
+          </div>
+        </div>
+        <!-- Voice recording indicator -->
+        <div id="voice-indicator" class="hidden"
+          style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;background:var(--red)15;
+                 border:1px solid var(--red)30;margin-bottom:6px;font-size:.75rem;color:var(--red)">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 1s infinite"></span>
+          Recording… speak your requirements. Click <strong>Stop</strong> when done.
+        </div>
+        <!-- Image analysis status -->
+        <div id="image-upload-status" class="hidden"
+          style="padding:6px 10px;border-radius:6px;background:var(--purple)10;border:1px solid var(--purple)25;
+                 margin-bottom:6px;font-size:.74rem;color:var(--tx-3)"></div>
+        <textarea id="modal-requirements" class="form-textarea" rows="5"
+                  placeholder="Describe your application requirements in detail…&#10;e.g. Build a multi-tenant SaaS platform with user auth, billing via Stripe, role-based permissions, REST API, and a React dashboard.&#10;&#10;Or use Voice Input or Upload an image of your whiteboard / wireframe above."></textarea>
+      </div>
+      <!-- Examples -->
+      <div>
+        <div class="form-label mb-2">Quick Examples</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="fillExample(0)" class="example-btn">E-Commerce Platform</button>
+          <button onclick="fillExample(1)" class="example-btn">Task Management App</button>
+          <button onclick="fillExample(2)" class="example-btn">Healthcare Portal</button>
+          <button onclick="fillExample(3)" class="example-btn">IoT Analytics Dashboard</button>
+        </div>
+      </div>
+      <!-- Mode -->
+      <div>
+        <div class="form-label mb-2">Execution Mode</div>
+        <div class="grid grid-cols-2 gap-3">
+          <div id="mode-interactive" class="mode-card selected" onclick="selectMode('interactive')">
+            <i class="fas fa-hand-pointer text-xl text-blue-400"></i>
+            <div class="font-medium text-sm">Interactive</div>
+            <div class="text-xs text-gray-500">Confirm each stage manually</div>
+          </div>
+          <div id="mode-autonomous" class="mode-card" onclick="selectMode('autonomous')">
+            <i class="fas fa-robot text-xl text-purple-400"></i>
+            <div class="font-medium text-sm">Autonomous</div>
+            <div class="text-xs text-gray-500">Auto-execute all stages</div>
+          </div>
+        </div>
+      </div>
+      <!-- Options -->
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="form-label">Nova Model</label>
+          <select id="modal-model" class="form-select">
+            <option value="amazon.nova-pro-v1:0">Nova Pro – High Capability</option>
+            <option value="amazon.nova-lite-v1:0">Nova Lite – Balanced</option>
+            <option value="amazon.nova-micro-v1:0">Nova Micro – Ultra-fast</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label">AWS Region</label>
+          <select id="modal-region" class="form-select">
+            <option value="us-east-1">us-east-1 (N. Virginia)</option>
+            <option value="us-west-2">us-west-2 (Oregon)</option>
+            <option value="eu-west-1">eu-west-1 (Ireland)</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex gap-4">
+        <label class="toggle-row">
+          <input id="modal-security" type="checkbox" class="toggle-input" checked/>
+          <span class="ml-2 text-sm text-gray-300">Security Scan</span>
+        </label>
+        <label class="toggle-row">
+          <input id="modal-voice" type="checkbox" class="toggle-input"/>
+          <span class="ml-2 text-sm text-gray-300">Voice Mode</span>
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeNewProjectModal()" class="btn-secondary">Cancel</button>
+      <button id="start-btn" onclick="startNewProject()" class="btn-primary">
+        <i class="fas fa-rocket mr-2"></i>Launch Pipeline
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Enhance Stage Modal -->
+<div id="enhance-modal" class="modal-backdrop hidden">
+  <div class="modal-dialog" style="max-width:520px">
+    <div class="modal-header">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center">
+          <i class="fas fa-wand-magic-sparkles text-purple-400"></i>
+        </div>
+        <div>
+          <h2 class="modal-title">Enhance Stage: <span id="enhance-stage-name" class="text-purple-400"></span></h2>
+          <p class="text-xs text-gray-500">Add additional context to improve the generated artifact</p>
+        </div>
+      </div>
+      <button onclick="document.getElementById('enhance-modal').classList.add('hidden')" class="modal-close">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <div class="modal-body">
+      <label class="form-label">Enhancement Directive</label>
+      <textarea id="enhance-input" class="form-textarea" rows="4"
+                placeholder="e.g. Add OAuth2 social login support with Google and GitHub&#10;e.g. Include multi-currency support in the database design&#10;e.g. Add WebSocket endpoints for real-time notifications"></textarea>
+      <div class="text-xs text-gray-500 mt-2">
+        <i class="fas fa-info-circle mr-1"></i>
+        The stage will re-run with your enhancement applied. A new version of the artifact will be created.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="document.getElementById('enhance-modal').classList.add('hidden')" class="btn-secondary">Cancel</button>
+      <button id="enhance-confirm" class="btn-primary" style="background:linear-gradient(135deg,#7c3aed,#4f46e5)">
+        <i class="fas fa-wand-magic-sparkles mr-2"></i>Apply Enhancement
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Code Preview Modal -->
+<div id="code-preview-modal" class="modal-backdrop hidden">
+  <div class="modal-dialog" style="max-width:860px;max-height:90vh">
+    <div class="modal-header">
+      <div class="flex items-center gap-2">
+        <i class="fas fa-file-code text-blue-400"></i>
+        <span id="code-preview-title" class="font-mono text-sm text-white"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="navigator.clipboard.writeText(document.getElementById('code-preview-content').textContent).then(()=>showToast('Copied','success'))"
+                class="btn-secondary text-xs"><i class="fas fa-copy mr-1"></i>Copy</button>
+        <button onclick="closeCodePreview()" class="modal-close"><i class="fas fa-times"></i></button>
+      </div>
+    </div>
+    <div class="modal-body overflow-y-auto" style="max-height:70vh">
+      <pre id="code-preview-content" class="text-xs text-gray-300 font-mono bg-gray-900 rounded p-4 overflow-x-auto"></pre>
+    </div>
+  </div>
+</div>
+
+<!-- Audit Detail Modal -->
+<div id="audit-detail-modal" class="modal-backdrop hidden">
+  <div class="modal-dialog" style="max-width:660px">
+    <div class="modal-header">
+      <div class="flex items-center gap-2"><i class="fas fa-clipboard-list text-blue-400"></i>Audit Event Detail</div>
+      <button onclick="closeAuditModal()" class="modal-close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body overflow-y-auto max-h-96">
+      <div id="audit-detail-content"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
